@@ -1,0 +1,61 @@
+name: Build Zahid Clock APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract Zahid Clock Zip Automatically
+        run: |
+          if [ -f "Zahid Clock.zip" ]; then
+            ZIP_FILE="Zahid Clock.zip"
+          elif [ -f "ZahidClock.zip" ]; then
+            ZIP_FILE="ZahidClock.zip"
+          else
+            ZIP_FILE=$(ls *Zahid*Clock*.zip *zahid*clock*.zip 2>/dev/null | head -n 1)
+          fi
+
+          if [ -z "$ZIP_FILE" ] || [ ! -f "$ZIP_FILE" ]; then
+            echo "Error: Zahid Clock zip file not found in repository root."
+            exit 1
+          fi
+
+          rm -rf extracted_project app src res build.gradle.kts settings.gradle.kts gradle.properties
+          unzip -o "$ZIP_FILE" -d extracted_project
+
+          if [ -f "extracted_project/build.gradle.kts" ]; then
+            cp -rf extracted_project/* .
+          else
+            SUB_DIR=$(find extracted_project -maxdepth 3 -name "build.gradle.kts" -exec dirname {} \; | head -n 1)
+            if [ -n "$SUB_DIR" ]; then
+              cp -rf "$SUB_DIR"/* .
+            fi
+          fi
+
+          if [ ! -f "gradlew" ]; then
+            gradle wrapper --gradle-version 8.7 --distribution-type all
+          fi
+          chmod +x gradlew
+          ls -la app/src/main/res/font
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zahid Clock
+          path: app/build/outputs/apk/debug/*.apk
